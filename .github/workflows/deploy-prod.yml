@@ -1,9 +1,8 @@
 name: Sequential Deploy to prod environment
 
+# Отключено при переходе на Rust-ботов (аддон HA, voice-bot.yml): старые TS-боты на тех же токенах мешали бы новым.
 on:
-  push:
-    branches:
-      - main
+  workflow_dispatch:
 
 jobs:
   deploy:
