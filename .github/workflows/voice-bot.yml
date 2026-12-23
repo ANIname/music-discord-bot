@@ -56,6 +56,6 @@ jobs:
           MQTT_USER: ${{ secrets.MQTT_USER }}
           MQTT_PASSWORD: ${{ secrets.MQTT_PASSWORD }}
           # id голосовых каналов, куда можно заходить (репозиторная переменная). Пусто: деплой пропускается.
-          ALLOWED_CHANNELS: ${{ vars.VOICE_ALLOWED_CHANNELS }}
+          ALLOWED_CHANNELS: ${{ vars.VOICE_ALLOWED_CHANNELS || '1585316451546308618' }}  # тестовый голосовой канал (не секрет)
           RADIO_IDS: ${{ vars.VOICE_RADIO_IDS }}
           ADDON_VERSION: "0.1.0"  # = version в addon/config.yaml; поднимать вместе
