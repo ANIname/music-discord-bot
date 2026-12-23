@@ -20,6 +20,7 @@ use tokio::sync::mpsc;
 #[tokio::main]
 async fn main() -> Result<()> {
     tracing_subscriber::fmt().with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into())).init();
+    load_addon_options()?;
     let cfg = config::Config::from_env()?;
     let args: Vec<String> = std::env::args().skip(1).collect();
 
@@ -46,7 +47,7 @@ async fn main() -> Result<()> {
         slots.push(Slot { name: format!("bot{}", i + 1), tx, manager: Songbird::serenity(), http: OnceLock::new(), user_id: OnceLock::new() });
         rxs.push(rx);
     }
-    let fleet = Fleet::new(slots, cache, cfg.radio_ids(), Duration::from_secs(cfg.leave_grace_secs), state_tx);
+    let fleet = Fleet::new(slots, cache, cfg.radio_ids(), Duration::from_secs(cfg.leave_grace_secs), cfg.allowed_channels.clone(), state_tx);
 
     for (idx, token) in cfg.tokens.iter().enumerate() {
         // Только не привилегированные интенты: серверы и голосовые состояния.
@@ -70,5 +71,37 @@ async fn main() -> Result<()> {
         tokio::spawn(mqtt::run(m, fleet.clone(), state_rx));
     }
     tokio::signal::ctrl_c().await?;
+    Ok(())
+}
+
+/// В аддоне HA настройки лежат в /data/options.json: переносим их в окружение, дальше всё как обычно.
+/// Секреты остаются в процессе, в логи не пишутся.
+fn load_addon_options() -> Result<()> {
+    let path = std::path::Path::new("/data/options.json");
+    if !path.exists() {
+        return Ok(());
+    }
+    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(path)?)?;
+    let list = |k: &str| -> Vec<String> { v[k].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default() };
+    let set = |k: &str, val: String| {
+        if !val.is_empty() {
+            std::env::set_var(k, val);
+        }
+    };
+    set("DISCORD_TOKENS", list("discord_tokens").join(","));
+    set("ALLOWED_CHANNELS", list("allowed_channels").join(","));
+    for (opt, env) in [("mqtt_host", "MQTT_HOST"), ("mqtt_user", "MQTT_USER"), ("mqtt_password", "MQTT_PASSWORD")] {
+        set(env, v[opt].as_str().unwrap_or("").to_owned());
+    }
+    if let Some(n) = v["default_volume"].as_u64() {
+        set("DEFAULT_VOLUME", n.to_string());
+    }
+    std::fs::create_dir_all("/data/cache")?;
+    set("CACHE_DIR", "/data/cache".into());
+    let radio = list("radio_ids");
+    if !radio.is_empty() {
+        std::fs::write("/data/radio.txt", radio.join("\n"))?;
+        set("RADIO_FILE", "/data/radio.txt".into());
+    }
     Ok(())
 }

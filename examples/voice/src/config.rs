@@ -19,6 +19,8 @@ pub struct Config {
     pub default_volume: u8,
     pub leave_grace_secs: u64,
     pub mqtt: Option<Mqtt>,
+    /// Пусто/нет = любые каналы. В аддоне всегда задан: боты не лезут в боевые каналы.
+    pub allowed_channels: Option<std::collections::BTreeSet<u64>>,
 }
 
 impl Config {
@@ -42,6 +44,7 @@ impl Config {
             radio_file: get("RADIO_FILE").map(PathBuf::from),
             default_volume: num("DEFAULT_VOLUME", 5).min(100) as u8,
             leave_grace_secs: num("LEAVE_GRACE_SECS", 15),
+            allowed_channels: get("ALLOWED_CHANNELS").map(|v| v.split(',').filter_map(|x| x.trim().parse().ok()).collect()),
             mqtt: get("MQTT_HOST").map(|host| Mqtt {
                 host,
                 port: num("MQTT_PORT", 1883) as u16,

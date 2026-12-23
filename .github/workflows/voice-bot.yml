@@ -1,0 +1,61 @@
+name: voice-bot
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [examples/voice/**, addon/**, .github/workflows/voice-bot.yml]
+  pull_request:
+    paths: [examples/voice/**, addon/**]
+permissions:
+  contents: read
+  packages: write
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y cmake
+      - run: python3 -c "import yaml;[yaml.safe_load(open(f)) for f in ('addon/config.yaml','repository.yaml')]"
+      - run: cd examples/voice && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked
+  image:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      matrix:
+        include:
+          - { runner: ubuntu-24.04-arm, arch: aarch64 }
+          - { runner: ubuntu-24.04, arch: amd64 }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
+      - run: |
+          IMG=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/music-discord-bot-${{ matrix.arch }}
+          VER=$(grep '^version:' addon/config.yaml | tr -d '"' | awk '{print $2}')
+          docker build -f addon/Dockerfile -t $IMG:$VER -t $IMG:latest .
+          docker push $IMG:$VER && docker push $IMG:latest
+  deploy:
+    needs: image
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: production
+    concurrency: deploy-voice-bot
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install websockets
+      - run: python addon/deploy.py
+        env:
+          HA_URL: ${{ secrets.HA_URL }}
+          HA_TOKEN: ${{ secrets.HA_TOKEN }}
+          DISCORD_BOT_TOKEN_615643942888931329: ${{ secrets.DISCORD_BOT_TOKEN_615643942888931329 }}
+          DISCORD_BOT_TOKEN_791227668703477770: ${{ secrets.DISCORD_BOT_TOKEN_791227668703477770 }}
+          DISCORD_BOT_TOKEN_841323371505385483: ${{ secrets.DISCORD_BOT_TOKEN_841323371505385483 }}
+          GHCR_USER: ${{ secrets.GHCR_PULL_USER }}
+          GHCR_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
+          MQTT_USER: ${{ secrets.MQTT_USER }}
+          MQTT_PASSWORD: ${{ secrets.MQTT_PASSWORD }}
+          # id голосовых каналов, куда можно заходить (репозиторная переменная). Пусто: деплой пропускается.
+          ALLOWED_CHANNELS: ${{ vars.VOICE_ALLOWED_CHANNELS }}
+          RADIO_IDS: ${{ vars.VOICE_RADIO_IDS }}
+          ADDON_VERSION: "0.1.0"  # = version в addon/config.yaml; поднимать вместе

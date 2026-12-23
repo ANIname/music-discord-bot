@@ -51,14 +51,15 @@ pub struct Fleet {
     pub cache: Arc<Cache>,
     pub radio_list: Vec<String>,
     pub grace: Duration,
+    pub allowed: Option<BTreeSet<u64>>,
     pub state_tx: mpsc::UnboundedSender<(usize, String)>,
     /// канал -> (бот, сервер)
     assign: Mutex<BTreeMap<u64, (usize, u64)>>,
 }
 
 impl Fleet {
-    pub fn new(slots: Vec<Slot>, cache: Arc<Cache>, radio_list: Vec<String>, grace: Duration, state_tx: mpsc::UnboundedSender<(usize, String)>) -> Arc<Self> {
-        Arc::new(Self { slots, cache, radio_list, grace, state_tx, assign: Mutex::default() })
+    pub fn new(slots: Vec<Slot>, cache: Arc<Cache>, radio_list: Vec<String>, grace: Duration, allowed: Option<BTreeSet<u64>>, state_tx: mpsc::UnboundedSender<(usize, String)>) -> Arc<Self> {
+        Arc::new(Self { slots, cache, radio_list, grace, allowed, state_tx, assign: Mutex::default() })
     }
 
     /// Люди по каналам сервера. Берём из кеша serenity, `.await` внутри нет.
@@ -68,6 +69,9 @@ impl Fleet {
         let mut map = BTreeMap::new();
         for (uid, vs) in &g.voice_states {
             let Some(ch) = vs.channel_id else { continue };
+            if self.allowed.as_ref().is_some_and(|a| !a.contains(&ch.get())) {
+                continue; // канал вне белого списка: не заходим
+            }
             if bots.contains(uid) || vs.member.as_ref().is_some_and(|m| m.user.bot) {
                 continue;
             }
