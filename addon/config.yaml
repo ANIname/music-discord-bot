@@ -1,0 +1,32 @@
+name: Music Discord Bots
+version: "0.1.0"
+slug: music_discord_bots
+description: "Голосовые боты Discord на Rust: пул, кеш YouTube, радио, Soundboard, MQTT для HA"
+url: https://github.com/ANIname/music-discord-bot
+arch:
+  - aarch64
+  - amd64
+image: ghcr.io/aniname/music-discord-bot-{arch}
+startup: application
+boot: auto
+init: false
+options:
+  discord_tokens: []
+  allowed_channels: []
+  radio_ids: []
+  default_volume: 5
+  mqtt_host: core-mosquitto
+  mqtt_user: ""
+  mqtt_password: ""
+schema:
+  discord_tokens:
+    - password
+  allowed_channels:
+    - str
+  radio_ids:
+    - str?
+  default_volume: int(0,100)
+  mqtt_host: str
+  mqtt_user: str?
+  mqtt_password: password?
+# Кеш аудио лежит в /data/cache (в бэкапе HA). Нужен исходящий доступ к Discord и YouTube.
